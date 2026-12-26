@@ -507,7 +507,7 @@ class Domainnameapi extends RegistrarModule
             $type->attach(
                 $fields->fieldText(
                     'meta[ns][]',
-                    (isset($vars->meta['ns'][$i - 1]) ? $vars->meta['ns'][$i - 1] : null),
+                    ($vars->meta['ns'][$i - 1] ?? null),
                     ['id' => 'domainnameapi_ns' . $i]
                 )
             );
@@ -565,7 +565,7 @@ class Domainnameapi extends RegistrarModule
             }
         }
 
-        return (isset($module_fields) ? $module_fields : new ModuleFields());
+        return ($module_fields ?? new ModuleFields());
     }
 
     /**
@@ -609,7 +609,7 @@ class Domainnameapi extends RegistrarModule
             $fields = array_merge(
                 Configure::get('Domainnameapi.nameserver_fields'),
                 Configure::get('Domainnameapi.domain_fields'),
-                isset($tld) ? (Configure::get('Domainnameapi.domain_fields' . $tld) ?: []) : []
+                isset($tld) ? (Configure::get('Domainnameapi.domain_fields' . $tld) ?? []) : []
             );
 
             // We should already have the domain name don't make editable
@@ -626,7 +626,7 @@ class Domainnameapi extends RegistrarModule
         }
 
         // Determine whether this is an AJAX request
-        return (isset($module_fields) ? $module_fields : new ModuleFields());
+        return ($module_fields ?? new ModuleFields());
     }
 
     /**
@@ -680,20 +680,20 @@ class Domainnameapi extends RegistrarModule
                     if ($field['type'] == 'text') {
                         $type = $module_fields->fieldText(
                             $key,
-                            (isset($vars->{$key}) ? $vars->{$key} : ''),
+                            ($vars->{$key} ?? ''),
                             ['id' => $key]
                         );
                     } elseif ($field['type'] == 'select') {
                         $type = $module_fields->fieldSelect(
                             $key,
                             (isset($field['options']) ? $please_select + $field['options'] : $please_select),
-                            (isset($vars->{$key}) ? $vars->{$key} : ''),
+                            ($vars->{$key} ?? ''),
                             ['id' => $key]
                         );
                     } elseif ($field['type'] == 'hidden') {
                         $type = $module_fields->fieldHidden(
                             $key,
-                            (isset($vars->{$key}) ? $vars->{$key} : ''),
+                            ($vars->{$key} ?? ''),
                             ['id' => $key]
                         );
                     }
@@ -711,7 +711,7 @@ class Domainnameapi extends RegistrarModule
             }
         }
 
-        return (isset($module_fields) ? $module_fields : false);
+        return ($module_fields ?? false);
     }
 
     /**
@@ -966,7 +966,7 @@ class Domainnameapi extends RegistrarModule
 
         if (!empty($post)) {
             // Update domain nameservers
-            $this->setDomainNameservers($fields->domain, $package->module_row, (isset($post['ns']) ? $post['ns'] : []));
+            $this->setDomainNameservers($fields->domain, $package->module_row, ($post['ns'] ?? []));
             $vars = (object)$post;
         } else {
             // Get domain nameservers
@@ -1013,7 +1013,7 @@ class Domainnameapi extends RegistrarModule
 
 
         // Determine if this service has access to epp_code
-        $epp_code = isset($package->meta->epp_code) ? $package->meta->epp_code : '0';
+        $epp_code = $package->meta->epp_code ?? '0';
 
         $vars->registrar_lock      = $domainInfo['data']['LockStatus']=='true' ? 'true' : 'false';
         $vars->whois_privacy_state = $domainInfo['data']['PrivacyProtectionStatus']=='true' ? 'true' : 'false';
@@ -1232,7 +1232,7 @@ class Domainnameapi extends RegistrarModule
 
         foreach ($domainInfo['data']['NameServers'] as $nameserver) {
             $nameservers[] = [
-                'url' => isset($nameserver) ? $nameserver : '',
+                'url' => $nameserver ?? '',
                 'ips' => []
             ];
         }
@@ -1418,7 +1418,7 @@ class Domainnameapi extends RegistrarModule
         Loader::loadHelpers($this, ['Date']);
 
         $domain = $this->getServiceDomain($service);
-        $module_row_id = isset($service->module_row_id) ? $service->module_row_id : null;
+        $module_row_id = $service->module_row_id ?? null;
 
         $row = $this->getModuleRow($module_row_id);
         $api = $this->getApi($row->meta->user, $row->meta->key,$row->meta->sandbox == 'true');
@@ -1482,7 +1482,7 @@ class Domainnameapi extends RegistrarModule
                     'rule' => [
                         [$this, 'validateConnection'],
                         $vars['user'],
-                        isset($vars['sandbox']) ? $vars['sandbox'] : 'false'
+                        $vars['sandbox'] ?? 'false'
                     ],
                     'message' => Language::_('Domainnameapi.!error.key.valid_connection', true)
                 ]
@@ -1550,9 +1550,9 @@ class Domainnameapi extends RegistrarModule
                 foreach (range($v['minperiod'], $v['maxperiod']) as $ky => $vy) {
                     try {
 
-                        $registerPrice = isset($v['pricing']['registration'][$vy]) ? $v['pricing']['registration'][$vy] : $v['pricing']['registration'][1] * $vy;
+                        $registerPrice = $v['pricing']['registration'][$vy] ?? $v['pricing']['registration'][1] * $vy;
                         $transferPrice = $v['pricing']['transfer'][1] * $vy;
-                        $renewPrice =  isset($v['pricing']['renew'][$vy]) ? $v['pricing']['renew'][$vy] : $v['pricing']['renew'][1] * $vy;
+                        $renewPrice =  $v['pricing']['renew'][$vy] ?? $v['pricing']['renew'][1] * $vy;
 
                         $response['.' . $v['tld']][$currency][$vy]['register'] = number_format($registerPrice, 3, '.', '');
                         $response['.' . $v['tld']][$currency][$vy]['transfer'] = number_format($transferPrice, 3, '.', '');
@@ -1711,7 +1711,7 @@ class Domainnameapi extends RegistrarModule
         $this->logRequest($api, $response);
 
         // Set errors, if any
-        if ((isset($response['result']) ? $response['result'] : '') != 'OK') {
+        if (($response['result'] ?? '') != 'OK') {
             $errors = $response["error"]["Message"] . " : " . $response["error"]["Details"];
             $this->Input->setErrors(['errors' => [$errors]]);
         }
@@ -1727,7 +1727,7 @@ class Domainnameapi extends RegistrarModule
     {
         $last_request                        = $api->getRequestData();
         $last_response                       = $api->getResponseData();
-        $result_success                      = ((isset($response['result']) ? $response['result'] : '') == 'OK');
+        $result_success                      = (($response['result'] ?? '') == 'OK');
         $this->log($api->getServiceUrl() . '|' . $api->getLastFunction(), print_r($last_request, true), 'input', true);
         $this->log($api->getServiceUrl() . '|' . $api->getLastFunction(), print_r($last_response, true), 'output', $result_success);
     }
