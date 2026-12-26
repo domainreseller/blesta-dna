@@ -21,7 +21,7 @@ Bu modül, Blesta için geliştirilmiş bir 'domainnameapi.com' entegrasyonudur.
 ## Gereksinimler
 
 - Blesta'nin 5.3 ve üzeri sürümü gerekmektedir.
-- PHP'nin 7.4 ve üzeri sürümü gerekmektedir.
+- PHP'nin 5.6 ve üzeri sürümü gerekmektedir.
 
 ## Kurulum
 

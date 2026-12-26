@@ -21,7 +21,7 @@ Dieses Modul ist eine Integration von 'domainnameapi.com', die für Blesta entwi
 ## Anforderungen
 
 - Blesta Version 5.3 oder höher ist erforderlich.
-- PHP Version 7.4 oder höher ist erforderlich.
+- PHP Version 5.6 oder höher ist erforderlich.
 
 ## Installation
 
