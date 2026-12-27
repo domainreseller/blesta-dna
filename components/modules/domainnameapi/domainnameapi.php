@@ -1344,7 +1344,7 @@ class Domainnameapi extends RegistrarModule
 
         if($vars['auth_code']){
 
-            $registerResult = $api->Transfer($domain, $vars['auth_code'], $vars['period']);
+            $registerResult = $api->Transfer($domain, $vars['auth_code'], $vars['period'], [], $this->trusteeRequired($api, $domain));
 
         }else{
 
@@ -1355,7 +1355,8 @@ class Domainnameapi extends RegistrarModule
                 $vars['nameservers'],
                 true,
                 false,
-                $vars['addional']??[]
+                isset($vars['addional']) ? $vars['addional'] : [],
+                $this->trusteeRequired($api, $domain)
             );
 
         }
@@ -1538,6 +1539,14 @@ class Domainnameapi extends RegistrarModule
         $invalids = [];
         if ($all_tlds["result"] == "OK") {
             foreach ($all_tlds["data"] as $k => $v) {
+                $v = $this->withTrusteeFee($v);
+                if ($v === null) {
+                    continue;
+                }
+                $currency = $this->priceCurrency($v);
+                if ($currency === null) {
+                    continue;
+                }
                 foreach (range($v['minperiod'], $v['maxperiod']) as $ky => $vy) {
                     try {
 
@@ -1545,9 +1554,9 @@ class Domainnameapi extends RegistrarModule
                         $transferPrice = $v['pricing']['transfer'][1] * $vy;
                         $renewPrice =  $v['pricing']['renew'][$vy] ?? $v['pricing']['renew'][1] * $vy;
 
-                        $response['.' . $v['tld']]['USD'][$vy]['register'] = number_format($registerPrice,3);
-                        $response['.' . $v['tld']]['USD'][$vy]['transfer'] = number_format($transferPrice,3);
-                        $response['.' . $v['tld']]['USD'][$vy]['renew']    = number_format($renewPrice,3);
+                        $response['.' . $v['tld']][$currency][$vy]['register'] = number_format($registerPrice, 3, '.', '');
+                        $response['.' . $v['tld']][$currency][$vy]['transfer'] = number_format($transferPrice, 3, '.', '');
+                        $response['.' . $v['tld']][$currency][$vy]['renew']    = number_format($renewPrice, 3, '.', '');
                     } catch (Exception $e) {
                         $invalids[$v["tld"]] = $v;
                     }
@@ -1558,6 +1567,92 @@ class Domainnameapi extends RegistrarModule
             $this->log($api->getServiceUrl() . "|" . "getFilteredTldPricing",json_encode($invalids, true),"input",false);
         }
         return $response;
+    }
+
+    /**
+     * The currency the prices of a TLD are in, e.g. "USD" or "TRY". The API converts the list to
+     * USD, but a price it has no exchange rate for comes back in its own currency.
+     *
+     * Returns null when the currency is missing or the prices are in different currencies:
+     * Blesta takes one currency for all prices of a term.
+     */
+    private function priceCurrency($row)
+    {
+        $currency = null;
+
+        foreach (['registration', 'renew', 'transfer'] as $type) {
+            if (empty($row['pricing'][$type]) || max($row['pricing'][$type]) <= 0) {
+                continue; // a price of 0 means the operation is not sold
+            }
+
+            $code = isset($row['currencies'][$type]) ? strtoupper(trim($row['currencies'][$type])) : '';
+            if ($code === '' || ($currency !== null && $code !== $currency)) {
+                return null;
+            }
+            $currency = $code;
+        }
+
+        return $currency === null ? 'USD' : $currency; // no price at all: every amount is 0
+    }
+
+    /**
+     * Whether the TLD can only be sold with the trustee service (currently .ru and .su). The API
+     * refuses a registration or transfer on these TLDs without it, and refuses a transfer with it
+     * on any other. When the TLD list cannot be read, false is returned and the API decides.
+     */
+    private function trusteeRequired(DomainNameAPI_PHPLibrary $api, $domain)
+    {
+        // Everything after the first dot: example.com.ru is not a .ru domain.
+        $tld      = strtolower(trim((string) strstr($domain, '.'), ' .'));
+        $response = $api->GetTldList(1000);
+
+        foreach (isset($response['data']) ? $response['data'] : [] as $row) {
+            if (!empty($row['trusteerequired']) && strtolower(trim($row['tld'], ' .')) === $tld) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Adds the trustee fee to the registration, renewal and transfer prices of a TLD that can
+     * only be sold with the trustee service (currently .ru and .su). The API charges the fee on
+     * top of those prices, and Blesta has no separate price for it. Any other TLD, including
+     * those where the service is optional, comes back unchanged.
+     *
+     * Returns null when the fee is missing or in another currency than the price: importing the
+     * price without it would sell the domain at a loss.
+     */
+    private function withTrusteeFee($row)
+    {
+        if (empty($row['trusteerequired'])) {
+            return $row;
+        }
+
+        $fees = isset($row['pricing']['trustee']) ? $row['pricing']['trustee'] : [];
+        if (!$fees) {
+            return null;
+        }
+
+        foreach (['registration', 'renew', 'transfer'] as $type) {
+            foreach (isset($row['pricing'][$type]) ? $row['pricing'][$type] : [] as $period => $price) {
+                if ($price <= 0) {
+                    continue; // a price of 0 means the operation is not sold
+                }
+                if ((isset($row['currencies'][$type]) ? $row['currencies'][$type] : '') !== (isset($row['currencies']['trustee']) ? $row['currencies']['trustee'] : '')) {
+                    return null;
+                }
+
+                // For a term that is not listed the API multiplies the shortest term's fee.
+                // The list is sorted by term, so that is the first one.
+                $fee = isset($fees[$period]) ? $fees[$period] : reset($fees) * $period;
+
+                $row['pricing'][$type][$period] = number_format($price + $fee, 4, '.', '');
+            }
+        }
+
+        return $row;
     }
 
     /**
